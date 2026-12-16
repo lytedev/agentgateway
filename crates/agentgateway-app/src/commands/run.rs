@@ -87,12 +87,12 @@ pub(crate) fn execute(args: RunArgs) -> anyhow::Result<()> {
 			.await?;
 			let request_log_store = match config.logging.database.as_ref() {
 				Some(cfg) => {
-					let pool = config
-						.database
-						.as_ref()
-						.filter(|database| cfg == *database)
-						.and(database_pool.clone());
-					match agentgateway::telemetry::log_store::setup_with_pool(cfg, pool).await {
+					// The writer runs on a runtime of its own, and a Postgres connection is woken only
+					// by the runtime it was opened on, which sleeps in a blocking channel receive while
+					// no request log arrives. A pool shared with the proxy runtime hands such a
+					// connection to a UI request that then waits for the next request log; so the
+					// writer opens its own pool, on its runtime.
+					match agentgateway::telemetry::log_store::setup(cfg).await {
 						Ok(store) => Some(store),
 						Err(err) => {
 							error!(?err, "failed to initialize request log database");
